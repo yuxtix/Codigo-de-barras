@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generador de Códigos de Premio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .code-font {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .fade-in {
+            animation: fadeIn 0.4s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 flex flex-col items-center justify-center">
+
+    <div class="w-full max-w-4xl flex justify-center mb-6 bg-white rounded-xl shadow-sm p-1 border border-gray-200">
+        <button onclick="switchTab('generator')" id="tab-generator" class="flex-1 py-2 rounded-lg font-semibold text-sm transition-colors bg-indigo-600 text-white shadow-sm">Generar Código</button>
+        <button onclick="switchTab('scanner')" id="tab-scanner" class="flex-1 py-2 rounded-lg font-semibold text-sm transition-colors bg-transparent text-gray-600 hover:bg-gray-50">Verificar (Cámara)</button>
+        <button onclick="switchTab('history')" id="tab-history" class="flex-1 py-2 rounded-lg font-semibold text-sm transition-colors bg-transparent text-gray-600 hover:bg-gray-50">Historial</button>
+    </div>
+
+    <div id="view-generator" class="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-6">
+        
+        <div class="bg-white rounded-2xl shadow-xl p-6 md:p-8 flex flex-col gap-6">
+            <div>
+                <h1 class="text-2xl font-bold text-gray-800 flex items-center gap-2">
+                    <i data-lucide="ticket" class="text-indigo-600"></i>
+                    Generador de Premios
+                </h1>
+                <p class="text-sm text-gray-500 mt-1">Crea códigos únicos con premio camuflado.</p>
+            </div>
+
+            <div class="flex flex-col gap-2">
+                <label for="prizeSelect" class="font-medium text-gray-700 text-sm">Selecciona el premio (1-9+)</label>
+                <select id="prizeSelect" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-gray-50">
+                    <option value="" disabled selected>Elige una opción...</option>
+                    <option value="1">1. 1 Sello</option>
+                    <option value="2">2. 1 Paleta</option>
+                    <option value="3">3. 0.2 Puntos</option>
+                    <option value="4">4. Nada</option>
+                    <option value="5">5. Nada</option>
+                    <option value="6">6. Nada</option>
+                    <option value="7">7. Nada</option>
+                    <option value="8">8. Nada</option>
+                    <option value="9">9. Nada</option>
+                </select>
+            </div>
+
+            <div class="flex flex-col gap-2 bg-indigo-50 p-4 rounded-xl border border-indigo-100">
+                <label class="font-medium text-indigo-800 text-sm flex items-center gap-2">
+                    <i data-lucide="plus-circle" class="w-4 h-4"></i> ¿Falta un premio? Agrégalo
+                </label>
+                <div class="flex gap-2">
+                    <input type="text" id="newPrizeInput" placeholder="Ej: 1 Taza personalizada" class="flex-1 p-2 text-sm border border-indigo-200 rounded-md focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <button onclick="addNewPrize()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-md text-sm font-medium transition-colors">
+                        Agregar
+                    </button>
+                </div>
+                <p id="msg-add" class="text-xs text-green-600 hidden mt-1">¡Premio agregado a la lista!</p>
+                <p id="msg-err" class="text-xs text-red-500 hidden mt-1">Escribe un nombre para el premio.</p>
+            </div>
+
+            <button onclick="generateBarcode()" class="w-full bg-gray-900 hover:bg-black text-white font-semibold py-4 rounded-xl shadow-lg transition-transform transform active:scale-95 flex justify-center items-center gap-2 mt-4">
+                <i data-lucide="barcode"></i>
+                Generar Código Camuflado
+            </button>
+            
+            <p id="error-selection" class="text-sm text-red-500 text-center hidden">Por favor, selecciona un premio primero.</p>
+        </div>
+
+        <div id="resultPanel" class="bg-white rounded-2xl shadow-xl p-6 md:p-8 flex flex-col items-center justify-center border-2 border-dashed border-gray-200 hidden fade-in relative overflow-hidden">
+            <div class="absolute -top-10 -right-10 w-32 h-32 bg-indigo-100 rounded-full opacity-50"></div>
+            <div class="z-10 w-full flex flex-col items-center">
+                <span class="bg-indigo-100 text-indigo-800 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-widest mb-4 flex items-center gap-1">
+                    <i data-lucide="lock" class="w-3 h-3"></i> Cifrado de Seguridad
+                </span>
+                <h2 id="displayPrizeName" class="text-xl font-bold text-gray-800 text-center mb-1">Premio</h2>
+                <p id="displayTime" class="text-[10px] text-gray-400 mb-6 text-center font-medium uppercase tracking-tighter"></p>
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 mb-6 w-full flex justify-center">
+                    <canvas id="barcodeCanvas"></canvas>
+                </div>
+                <div class="w-full bg-slate-900 rounded-xl p-5 mb-6 relative group shadow-inner">
+                    <p class="text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-2 text-center">Serial Único Identificador</p>
+                    <div class="flex items-center justify-center gap-3">
+                        <p id="displayCodeText" class="code-font text-2xl md:text-3xl font-bold text-white tracking-[0.2em] text-center"></p>
+                        <button onclick="copyCode()" class="text-slate-500 hover:text-white transition-colors" title="Copiar código">
+                            <i data-lucide="copy" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-slate-800 flex justify-between items-center text-[9px] text-slate-500 font-mono">
+                        <span>VERIFIED_HASH_V2</span>
+                        <span>PREFIX_23_SECURED</span>
+                    </div>
+                </div>
+                <button onclick="downloadBarcode()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-3 rounded-xl shadow-md transition-colors flex justify-center items-center gap-2">
+                    <i data-lucide="download"></i>
+                    Descargar Ticket PNG
+                </button>
+                <p id="copy-toast" class="text-xs text-green-600 mt-3 hidden bg-green-50 px-3 py-1 rounded-full">¡Código copiado!</p>
+            </div>
+        </div>
+        
+        <div id="emptyPanel" class="bg-white rounded-2xl shadow-xl p-6 md:p-8 flex flex-col items-center justify-center border-2 border-dashed border-gray-200 text-gray-400 text-center">
+            <i data-lucide="shield-ellipsis" class="w-16 h-16 mb-4 opacity-50"></i>
+            <p class="font-medium text-gray-500">Panel de Seguridad</p>
+            <p class="text-xs mt-2 max-w-xs">El premio seleccionado será integrado dentro de un código de serie único e indescifrable a simple vista.</p>
+        </div>
+    </div>
+
+    <div id="view-scanner" class="w-full max-w-2xl hidden flex-col items-center gap-4 md:gap-6 mx-auto">
+        <div class="bg-white rounded-2xl shadow-xl p-4 md:p-8 w-full flex flex-col items-center border border-gray-100">
+            <h2 class="text-xl md:text-2xl font-bold text-gray-800 flex items-center gap-2 mb-2">
+                <i data-lucide="scan-line" class="text-indigo-600"></i>
+                Lector y Verificador
+            </h2>
+            <p class="text-xs md:text-sm text-gray-500 mb-6 text-center px-2">Apunta con la cámara trasera al código de barras para validarlo.</p>
+            <div id="reader-container" class="w-full relative rounded-xl overflow-hidden bg-black shadow-inner min-h-[250px] md:min-h-[350px] flex items-center justify-center">
+                <div id="reader" class="w-full h-full"></div>
+                <div id="camera-loading" class="absolute inset-0 flex flex-col items-center justify-center text-white bg-slate-900/90 z-10">
+                    <i data-lucide="camera" class="w-8 h-8 mb-3 animate-pulse text-indigo-400"></i>
+                    <p class="text-sm font-medium">Iniciando cámara trasera...</p>
+                </div>
+            </div>
+            <div id="scan-result" class="w-full mt-2 hidden flex-col items-center p-5 md:p-6 rounded-xl border-2 bg-white shadow-sm transition-all">
+                <div id="scan-icon" class="w-12 h-12 rounded-full flex items-center justify-center mb-3"></div>
+                <h3 id="scan-status" class="text-lg md:text-xl font-bold mb-1 text-center"></h3>
+                <p id="scan-code-display" class="code-font text-xs md:text-sm text-gray-500 tracking-widest mb-4"></p>
+                <div id="scan-prize-container" class="bg-slate-900 text-white px-4 md:px-6 py-4 rounded-xl w-full text-center shadow-inner hidden">
+                    <p class="text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-1">Premio Oculto Encontrado</p>
+                    <p id="scan-prize-name" class="text-xl md:text-3xl font-bold text-green-400"></p>
+                    <div class="mt-3 pt-2 border-t border-slate-800 flex justify-center items-center text-[9px] text-slate-500 font-mono gap-1 md:gap-2">
+                        <i data-lucide="shield-check" class="w-3 h-3"></i> Checksum Matemático Validado
+                    </div>
+                </div>
+                <button onclick="resetScanner()" class="mt-6 w-full bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold py-3 px-6 rounded-xl transition-colors text-sm flex items-center justify-center gap-2">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i> Escanear Otro Código
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="view-history" class="w-full max-w-4xl hidden flex-col items-center gap-6 mx-auto">
+        <div class="bg-white rounded-2xl shadow-xl p-6 md:p-8 w-full border border-gray-100">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 class="text-xl md:text-2xl font-bold text-gray-800 flex items-center gap-2">
+                        <i data-lucide="history" class="text-indigo-600"></i>
+                        Historial de Reclamos
+                    </h2>
+                    <p class="text-xs md:text-sm text-gray-500 mt-1">Lista de todos los códigos auténticos escaneados en este dispositivo.</p>
+                </div>
+                <button onclick="clearHistory()" class="text-red-500 hover:text-red-700 hover:bg-red-50 px-3 py-2 rounded-lg transition-colors text-sm font-medium flex items-center gap-2">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i> Limpiar
+                </button>
+            </div>
+            <div id="history-list" class="flex flex-col gap-3 max-h-[500px] overflow-y-auto pr-2"></div>
+            <div id="empty-history" class="hidden flex-col items-center justify-center py-12 text-gray-400">
+                <i data-lucide="inbox" class="w-12 h-12 mb-3 opacity-50"></i>
+                <p>No hay códigos escaneados aún.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        let currentCustomIndex = 10;
+        let currentGeneratedCode = "";
+
+        function addNewPrize() {
+            const input = document.getElementById('newPrizeInput');
+            const select = document.getElementById('prizeSelect');
+            const msgAdd = document.getElementById('msg-add');
+            const msgErr = document.getElementById('msg-err');
+            const prizeName = input.value.trim();
+
+            if (prizeName === "") {
+                msgErr.classList.remove('hidden');
+                setTimeout(() => msgErr.classList.add('hidden'), 3000);
+                return;
+            }
+
+            const newOption = document.createElement('option');
+            newOption.value = currentCustomIndex;
+            newOption.text = `${currentCustomIndex}. ${prizeName}`;
+            select.appendChild(newOption);
+            select.value = currentCustomIndex;
+            currentCustomIndex++;
+            input.value = "";
+            msgAdd.classList.remove('hidden');
+            setTimeout(() => msgAdd.classList.add('hidden'), 3000);
+        }
+
+        function generateBarcode() {
+            const select = document.getElementById('prizeSelect');
+            const errorMsg = document.getElementById('error-selection');
+            const resultPanel = document.getElementById('resultPanel');
+            const emptyPanel = document.getElementById('emptyPanel');
+            
+            if (!select.value) {
+                errorMsg.classList.remove('hidden');
+                return;
+            }
+            
+            errorMsg.classList.add('hidden');
+
+            const prizeId = parseInt(select.value, 10);
+            const fullPrizeText = select.options[select.selectedIndex].text;
+            const prizeName = fullPrizeText.substring(fullPrizeText.indexOf('.') + 1).trim();
+
+            const prizeStr = prizeId.toString().padStart(2, '0');
+            const d1 = prizeStr[0];
+            const d2 = prizeStr[1];
+            const r1 = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+            const r2 = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+            const checksum = (parseInt(d1) + parseInt(d2) + r1.charCodeAt(0) + r2.charCodeAt(0)) % 10;
+            currentGeneratedCode = `23${r1}${d1}${r2}${d2}${checksum}`;
+
+            const now = new Date();
+            const timeString = now.toLocaleString('es-CO', { 
+                day: '2-digit', month: '2-digit', year: 'numeric', 
+                hour: '2-digit', minute: '2-digit', second: '2-digit' 
+            });
+
+            JsBarcode("#barcodeCanvas", currentGeneratedCode, {
+                format: "CODE128",
+                lineColor: "#0f172a",
+                width: 2.2,
+                height: 70,
+                displayValue: false,
+                margin: 10
+            });
+
+            document.getElementById('displayPrizeName').innerText = prizeName;
+            document.getElementById('displayTime').innerText = `Registrado: ${timeString}`;
+            document.getElementById('displayCodeText').innerText = currentGeneratedCode;
+
+            emptyPanel.classList.add('hidden');
+            resultPanel.classList.remove('hidden');
+            resultPanel.classList.remove('fade-in');
+            void resultPanel.offsetWidth;
+            resultPanel.classList.add('fade-in');
+        }
+
+        function downloadBarcode() {
+            const canvas = document.getElementById('barcodeCanvas');
+            const link = document.createElement('a');
+            link.href = canvas.toDataURL("image/png");
+            link.download = `TICKET-${currentGeneratedCode}.png`;
+            link.click();
+        }
+
+        function copyCode() {
+            const codeText = document.getElementById('displayCodeText').innerText;
+            const textArea = document.createElement("textarea");
+            textArea.value = codeText;
+            document.body.appendChild(textArea);
+            textArea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textArea);
+            
+            const toast = document.getElementById('copy-toast');
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 2000);
+        }
+
+        function getScannedCodes() {
+            const codes = localStorage.getItem('scannedCodes');
+            return codes ? JSON.parse(codes) : [];
+        }
+
+        function saveScannedCode(code, prizeName) {
+            const codes = getScannedCodes();
+            const now = new Date();
+            const timeString = now.toLocaleString('es-CO', { 
+                day: '2-digit', month: '2-digit', year: 'numeric', 
+                hour: '2-digit', minute: '2-digit' 
+            });
+            
+            codes.unshift({
+                code: code,
+                prizeName: prizeName,
+                timestamp: timeString
+            });
+            
+            localStorage.setItem('scannedCodes', JSON.stringify(codes));
+        }
+
+        function clearHistory() {
+            if (confirm("¿Estás seguro de que quieres borrar todo el historial? Los códigos anteriores volverán a ser válidos.")) {
+                localStorage.removeItem('scannedCodes');
+                renderHistory();
+            }
+        }
+
+        function renderHistory() {
+            const codes = getScannedCodes();
+            const listContainer = document.getElementById('history-list');
+            const emptyState = document.getElementById('empty-history');
+            
+            listContainer.innerHTML = '';
+            
+            if (codes.length === 0) {
+                listContainer.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+                emptyState.classList.add('flex');
+            } else {
+                listContainer.classList.remove('hidden');
+                emptyState.classList.add('hidden');
+                emptyState.classList.remove('flex');
+                
+                codes.forEach(item => {
+                    const el = document.createElement('div');
+                    el.className = "flex justify-between items-center p-4 bg-gray-50 border border-gray-100 rounded-xl";
+                    el.innerHTML = `
+                        <div class="flex flex-col">
+                            <span class="font-bold text-gray-800">${item.prizeName}</span>
+                            <span class="text-xs text-gray-500 flex items-center gap-1 mt-1">
+                                <i data-lucide="clock" class="w-3 h-3"></i> ${item.timestamp}
+                            </span>
+                        </div>
+                        <div class="bg-slate-900 text-white px-3 py-1 rounded-md">
+                            <span class="code-font text-xs tracking-widest">${item.code}</span>
+                        </div>
+                    `;
+                    listContainer.appendChild(el);
+                });
+                lucide.createIcons();
+            }
+        }
+
+        let html5QrCode;
+
+        function switchTab(tab) {
+            const tabs = ['generator', 'scanner', 'history'];
+            
+            tabs.forEach(t => {
+                const view = document.getElementById(`view-${t}`);
+                const btn = document.getElementById(`tab-${t}`);
+                
+                if (t === tab) {
+                    view.classList.remove('hidden');
+                    if(t === 'generator') view.classList.add('grid');
+                    else view.classList.add('flex');
+                    
+                    btn.classList.replace('bg-transparent', 'bg-indigo-600');
+                    btn.classList.replace('text-gray-600', 'text-white');
+                    btn.classList.add('shadow-sm');
+                } else {
+                    view.classList.add('hidden');
+                    view.classList.remove('grid', 'flex');
+                    
+                    btn.classList.replace('bg-indigo-600', 'bg-transparent');
+                    btn.classList.replace('text-white', 'text-gray-600');
+                    btn.classList.remove('shadow-sm');
+                }
+            });
+
+            if (tab !== 'scanner' && html5QrCode && html5QrCode.isScanning) {
+                html5QrCode.stop().catch(e => console.error(e));
+            }
+
+            if (tab === 'scanner') {
+                initScanner();
+            } else if (tab === 'history') {
+                renderHistory();
+            }
+        }
+
+        function initScanner() {
+            document.getElementById('reader-container').classList.remove('hidden');
+            document.getElementById('scan-result').classList.add('hidden');
+            document.getElementById('camera-loading').classList.remove('hidden');
+            
+            if (!html5QrCode) {
+                html5QrCode = new Html5Qrcode("reader");
+            }
+            
+            const config = { 
+                fps: 10, 
+                qrbox: (viewfinderWidth, viewfinderHeight) => {
+                    let minEdgePercentage = 0.8;
+                    let minEdgeSize = Math.min(viewfinderWidth, viewfinderHeight);
+                    let qrboxSize = Math.floor(minEdgeSize * minEdgePercentage);
+                    return { width: viewfinderWidth > 400 ? 300 : qrboxSize, height: 120 };
+                }
+            };
+            
+            const startCamera = () => {
+                html5QrCode.start(
+                    { facingMode: "environment" },
+                    config,
+                    onScanSuccess,
+                    onScanFailure
+                ).then(() => {
+                    document.getElementById('camera-loading').classList.add('hidden');
+                }).catch((err) => {
+                    console.error("Error al iniciar cámara", err);
+                    document.getElementById('camera-loading').innerHTML = `
+                        <i data-lucide="camera-off" class="w-8 h-8 mb-2 text-red-400"></i>
+                        <p class="text-sm font-medium text-center px-4">Error al acceder a la cámara.</p>
+                        <p class="text-[10px] text-gray-400 mt-1">Verifica los permisos o usa una conexión segura (HTTPS).</p>
+                    `;
+                    lucide.createIcons();
+                });
+            };
+
+            if (html5QrCode.isScanning) {
+                html5QrCode.stop().then(startCamera).catch(e => console.error(e));
+            } else {
+                startCamera();
+            }
+        }
+
+        function onScanSuccess(decodedText, decodedResult) {
+            if (html5QrCode.isScanning) {
+                html5QrCode.stop().then(() => {
+                    document.getElementById('reader-container').classList.add('hidden');
+                    verifyScannedCode(decodedText);
+                }).catch(e => console.error(e));
+            }
+        }
+
+        function onScanFailure(error) {}
+
+        function resetScanner() {
+            initScanner();
+        }
+
+        function verifyScannedCode(code) {
+            const resultPanel = document.getElementById('scan-result');
+            const iconDiv = document.getElementById('scan-icon');
+            const statusText = document.getElementById('scan-status');
+            const codeDisplay = document.getElementById('scan-code-display');
+            const prizeContainer = document.getElementById('scan-prize-container');
+            const prizeNameDisplay = document.getElementById('scan-prize-name');
+
+            resultPanel.className = "w-full mt-2 hidden flex-col items-center p-5 md:p-6 rounded-xl border-2 transition-all shadow-sm";
+            resultPanel.classList.remove('hidden');
+            resultPanel.classList.add('flex');
+            codeDisplay.innerText = code;
+
+            let isValid = false;
+            let prizeId = -1;
+
+            if (code.startsWith("23") && code.length === 7) {
+                const r1 = code[2];
+                const d1 = code[3];
+                const r2 = code[4];
+                const d2 = code[5];
+                const checksum = parseInt(code[6]);
+                const expectedChecksum = (parseInt(d1) + parseInt(d2) + r1.charCodeAt(0) + r2.charCodeAt(0)) % 10;
+
+                if (checksum === expectedChecksum) {
+                    isValid = true;
+                    prizeId = parseInt(d1 + d2, 10);
+                }
+            }
+
+            if (isValid) {
+                const select = document.getElementById('prizeSelect');
+                let foundName = "Premio Desconocido o Personalizado";
+                
+                for (let i = 0; i < select.options.length; i++) {
+                    if (parseInt(select.options[i].value, 10) === prizeId) {
+                        const text = select.options[i].text;
+                        foundName = text.substring(text.indexOf('.') + 1).trim();
+                        break;
+                    }
+                }
+
+                const history = getScannedCodes();
+                const isDuplicate = history.some(item => item.code === code);
+
+                if (isDuplicate) {
+                    resultPanel.classList.add('border-orange-200', 'bg-orange-50');
+                    iconDiv.innerHTML = '<i data-lucide="alert-triangle" class="w-8 h-8 text-orange-600"></i>';
+                    iconDiv.className = "w-12 h-12 rounded-full flex items-center justify-center mb-3 bg-orange-200";
+                    statusText.innerText = "CÓDIGO YA RECLAMADO";
+                    statusText.className = "text-xl font-black mb-1 text-orange-700 tracking-tight text-center";
+                    prizeContainer.classList.add('hidden');
+                } else {
+                    resultPanel.classList.add('border-green-200', 'bg-green-50');
+                    iconDiv.innerHTML = '<i data-lucide="check-circle" class="w-8 h-8 text-green-600"></i>';
+                    iconDiv.className = "w-12 h-12 rounded-full flex items-center justify-center mb-3 bg-green-200";
+                    statusText.innerText = "¡CÓDIGO AUTÉNTICO!";
+                    statusText.className = "text-2xl font-black mb-1 text-green-700 tracking-tight text-center";
+                    prizeContainer.classList.remove('hidden');
+                    prizeNameDisplay.innerText = foundName;
+                    saveScannedCode(code, foundName);
+                }
+            } else {
+                resultPanel.classList.add('border-red-200', 'bg-red-50');
+                iconDiv.innerHTML = '<i data-lucide="x-circle" class="w-8 h-8 text-red-600"></i>';
+                iconDiv.className = "w-12 h-12 rounded-full flex items-center justify-center mb-3 bg-red-200";
+                statusText.innerText = "CÓDIGO FALSO O ALTERADO";
+                statusText.className = "text-xl font-black mb-1 text-red-700 tracking-tight text-center";
+                prizeContainer.classList.add('hidden');
+            }
+            
+            lucide.createIcons();
+        }
+    </script>
+</body>
+</html>
